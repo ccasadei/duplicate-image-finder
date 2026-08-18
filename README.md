@@ -17,7 +17,8 @@ Developed by **Cristiano Casadei**.
 - **Multi-Core Parallel Execution**: Utilizes all available CPU cores (`os.cpu_count()`) for both image hashing and vectorized SIMD Hamming distance matrix calculations, processing thousands of image pairs in seconds.
 - **Asynchronous Non-Blocking Scanning**: Background multi-threaded processing (`QThread`) ensures 100% GUI responsiveness during scanning.
 - **Live Progress Indicator & Notifications**: Displays real-time progress bar, file counters, percentage, current file being processed, and alerts if no duplicates are found.
-- **Smart Lower-Quality Candidate Highlighting**: Automatically identifies and highlights lower-resolution or smaller file size images in red (`⚠️ Suggested Deletion - Lower Quality`) as candidates for removal.
+- **Background Image Prefetch Cache**: Asynchronously preloads the upcoming 5 image pairs in memory via a background thread pool, eliminating network/disk latency when navigating between pairs.
+- **Left-Side Candidate Normalization**: Automatically swaps image pairs so that lower-resolution or smaller file size candidates (`⚠️ Suggested Deletion - Lower Quality`) are **ALWAYS placed on the Left (Image A)** with a red background, eliminating the need to move the mouse cursor.
 - **Side-by-Side Equal Scale Comparison**: Displays matched image pairs side-by-side scaled to identical visual bounding boxes while maintaining aspect ratio for easy detail comparison.
 - **Auto-Confirm Deletion Mode**: Optional toolbar checkbox to bypass confirmation prompts for rapid batch review and seamless automatic progression to the next pair.
 - **Detailed Image Metadata**: Displays dimensions (`Width x Height px`), file size (`KB`/`MB`), modification date, full file path, and exact similarity percentage.
@@ -101,6 +102,7 @@ duplicate-image-finder/
 │   ├── __init__.py
 │   ├── hasher.py               # Perceptual hashing (pHash + dHash) & similarity engine
 │   ├── scanner.py              # Asynchronous QThread scanner & directory traversal
+│   ├── cache_manager.py        # Background image prefetch cache manager
 │   └── file_manager.py         # Image metadata extraction & safe deletion utilities
 ├── ui/
 │   ├── __init__.py

@@ -4,7 +4,7 @@ Main Window Module
 Author: Cristiano Casadei
 Description: Main PySide6 application window integrating folder controls, scanning options,
              live progress tracking, matched pairs navigation list, side-by-side comparison view,
-             no-duplicates notifications, and auto-confirm deletion settings.
+             no-duplicates notifications, background prefetch caching, and auto-confirm deletion settings.
 """
 
 import os
@@ -19,6 +19,7 @@ from ui.comparison_widget import SideBySideComparisonWidget
 from ui.icon_utils import get_app_icon
 from core.scanner import ImageScannerThread
 from core.file_manager import delete_file
+from core.cache_manager import ImageCacheManager
 
 
 class MainWindow(QMainWindow):
@@ -39,6 +40,7 @@ class MainWindow(QMainWindow):
         self.pairs_data = []
         self.current_pair_index = -1
         self.scanner_thread = None
+        self.cache_manager = ImageCacheManager()
 
         self._init_ui()
 
@@ -152,6 +154,7 @@ class MainWindow(QMainWindow):
             return
 
         self.pairs_data = []
+        self.cache_manager.clear()
         self.list_pairs.clear()
         self.comparison_widget.clear()
         self.lbl_list_header.setText("Matched Pairs Found (0)")
@@ -183,6 +186,7 @@ class MainWindow(QMainWindow):
         self.progress_bar.setValue(100)
 
         self.pairs_data = pairs
+        self.cache_manager.clear()
         self.lbl_list_header.setText(f"Matched Pairs Found ({len(pairs)})")
 
         if not pairs:
@@ -202,6 +206,8 @@ class MainWindow(QMainWindow):
                 item = QListWidgetItem(item_text)
                 self.list_pairs.addItem(item)
 
+            # Start background prefetching for the first 5 pairs
+            self.cache_manager.prefetch_upcoming_pairs(pairs, 0, window_size=5)
             self.list_pairs.setCurrentRow(0)
 
     def _on_scan_error(self, err_msg: str):
@@ -216,7 +222,19 @@ class MainWindow(QMainWindow):
         if 0 <= row < len(self.pairs_data):
             self.current_pair_index = row
             p = self.pairs_data[row]
-            self.comparison_widget.set_pair(p["file_a"], p["file_b"], p["similarity"])
+
+            # Fetch pre-cached images and metadata if available in RAM
+            qimg_a, meta_a = self.cache_manager.get_cached_item(p["file_a"])
+            qimg_b, meta_b = self.cache_manager.get_cached_item(p["file_b"])
+
+            self.comparison_widget.set_pair(
+                p["file_a"], p["file_b"], p["similarity"],
+                preloaded_a=qimg_a, preloaded_b=qimg_b,
+                meta_a=meta_a, meta_b=meta_b
+            )
+
+            # Prefetch the next 5 pairs in background thread pool
+            self.cache_manager.prefetch_upcoming_pairs(self.pairs_data, row, window_size=5)
         else:
             self.current_pair_index = -1
             self.comparison_widget.clear()

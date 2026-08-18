@@ -4,15 +4,16 @@ Side-by-Side Image Comparison Widget
 Author: Cristiano Casadei
 Description: Custom PySide6 widget providing aspect-ratio preserving equal-size visual
              comparison of matched image pairs with resolution/file metadata, automatic
-             lower-quality deletion candidate highlighting, and delete controls.
+             lower-quality deletion candidate normalization to Left (Image A), and delete controls.
 """
 
 import os
+from typing import Optional, Dict, Any
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton, 
     QGroupBox, QSizePolicy
 )
-from PySide6.QtGui import QPixmap, QImageReader
+from PySide6.QtGui import QPixmap, QImageReader, QImage
 from PySide6.QtCore import Qt, Signal
 from core.file_manager import get_image_metadata
 
@@ -31,11 +32,14 @@ class AspectImageLabel(QLabel):
         self.setStyleSheet("background-color: #121218; border-radius: 6px; border: 1px solid #2a2a38;")
         self._pixmap = None
 
-    def setImagePath(self, path: str):
+    def setImagePath(self, path: str, preloaded_image: Optional[QImage] = None):
         """
-        Loads an image from file path using QImageReader with auto-transformation (EXIF orientation).
+        Loads an image from preloaded QImage or file path using QImageReader
+        with auto-transformation (EXIF orientation).
         """
-        if path and os.path.exists(path):
+        if preloaded_image and not preloaded_image.isNull():
+            self._pixmap = QPixmap.fromImage(preloaded_image)
+        elif path and os.path.exists(path):
             reader = QImageReader(path)
             reader.setAutoTransform(True)
             image = reader.read()
@@ -70,7 +74,7 @@ class SideBySideComparisonWidget(QWidget):
     """
     Main widget displaying two images side-by-side with resolution, file size,
     modification date, action buttons (Delete A, Delete B, Skip/Next), and
-    automatic red highlighting for lower-quality deletion candidates.
+    automatic left-side (Image A) normalization for lower-quality deletion candidates.
     """
 
     # Signals for user actions
@@ -195,51 +199,53 @@ class SideBySideComparisonWidget(QWidget):
         self.box_a.setStyleSheet(self.NORMAL_BOX_STYLE)
         self.box_b.setStyleSheet(self.NORMAL_BOX_STYLE)
 
-    def set_pair(self, file_a: str, file_b: str, similarity: float):
+    def set_pair(
+        self, 
+        file_a: str, 
+        file_b: str, 
+        similarity: float,
+        preloaded_a: Optional[QImage] = None,
+        preloaded_b: Optional[QImage] = None,
+        meta_a: Optional[Dict[str, Any]] = None,
+        meta_b: Optional[Dict[str, Any]] = None
+    ):
         """
         Populates side-by-side view with image pair data, metadata, and automatically
-        highlights the lower quality/resolution candidate in red background.
+        normalizes the lower quality/resolution candidate to Image A (Left side) with red background.
         """
-        self.file_a = file_a
-        self.file_b = file_b
+        meta_info_a = meta_a or get_image_metadata(file_a)
+        meta_info_b = meta_b or get_image_metadata(file_b)
 
-        self.lbl_similarity_header.setText(f"Content Similarity: {similarity:.1f}%")
-
-        self.img_label_a.setImagePath(file_a)
-        self.img_label_b.setImagePath(file_b)
-
-        meta_info_a = get_image_metadata(file_a)
-        meta_info_b = get_image_metadata(file_b)
-
-        # Determine lower quality candidate (resolution first, then file size)
+        # Determine if Image B is lower quality than Image A (resolution first, then file size)
         pixels_a = meta_info_a["width"] * meta_info_a["height"]
         pixels_b = meta_info_b["width"] * meta_info_b["height"]
         size_a = meta_info_a["size_bytes"]
         size_b = meta_info_b["size_bytes"]
 
-        candidate = None
-        if pixels_a < pixels_b:
-            candidate = 'A'
-        elif pixels_b < pixels_a:
-            candidate = 'B'
-        else:
-            # Resolution tied, check file size
-            if size_a < size_b:
-                candidate = 'A'
-            elif size_b < size_a:
-                candidate = 'B'
+        is_b_lower = (pixels_b < pixels_a) or (pixels_a == pixels_b and size_b < size_a)
+        is_a_lower = (pixels_a < pixels_b) or (pixels_a == pixels_b and size_a < size_b)
 
-        # Apply red highlighting to candidate panel or reset to normal
-        if candidate == 'A':
+        # Always swap so that lower quality image is file_a (Left / Image A)
+        if is_b_lower:
+            file_a, file_b = file_b, file_a
+            meta_info_a, meta_info_b = meta_info_b, meta_info_a
+            preloaded_a, preloaded_b = preloaded_b, preloaded_a
+            is_a_lower = True
+
+        self.file_a = file_a
+        self.file_b = file_b
+
+        self.lbl_similarity_header.setText(f"Content Similarity: {similarity:.1f}%")
+
+        self.img_label_a.setImagePath(file_a, preloaded_a)
+        self.img_label_b.setImagePath(file_b, preloaded_b)
+
+        # If Image A is lower quality, highlight left panel with red background
+        if is_a_lower:
             self.box_a.setStyleSheet(self.CANDIDATE_BOX_STYLE)
             self.box_b.setStyleSheet(self.NORMAL_BOX_STYLE)
             self.box_a.setTitle("Image A ⚠️ [Suggested Deletion - Lower Quality]")
             self.box_b.setTitle("Image B")
-        elif candidate == 'B':
-            self.box_a.setStyleSheet(self.NORMAL_BOX_STYLE)
-            self.box_b.setStyleSheet(self.CANDIDATE_BOX_STYLE)
-            self.box_a.setTitle("Image A")
-            self.box_b.setTitle("Image B ⚠️ [Suggested Deletion - Lower Quality]")
         else:
             self.box_a.setStyleSheet(self.NORMAL_BOX_STYLE)
             self.box_b.setStyleSheet(self.NORMAL_BOX_STYLE)

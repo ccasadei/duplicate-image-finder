@@ -4,6 +4,7 @@ from PIL import Image
 from PySide6.QtWidgets import QApplication
 from ui.main_window import MainWindow
 from ui.comparison_widget import SideBySideComparisonWidget
+from core.cache_manager import ImageCacheManager
 
 @pytest.fixture(scope="module")
 def qapp():
@@ -12,7 +13,7 @@ def qapp():
         app = QApplication([])
     return app
 
-def test_comparison_widget_candidate_highlighting(qapp, tmp_path):
+def test_comparison_widget_candidate_always_on_left(qapp, tmp_path):
     img_large_path = os.path.join(tmp_path, "large.jpg")
     img_small_path = os.path.join(tmp_path, "small.jpg")
 
@@ -24,13 +25,17 @@ def test_comparison_widget_candidate_highlighting(qapp, tmp_path):
 
     widget = SideBySideComparisonWidget()
     
-    # Large A, Small B -> B should be candidate for deletion
+    # Large A, Small B -> Small B should be swapped to Image A so lower quality is ALWAYS on the Left (Image A)
     widget.set_pair(img_large_path, img_small_path, 95.0)
-    assert "[Suggested Deletion" in widget.box_b.title()
-    assert "[Suggested Deletion" not in widget.box_a.title()
+    assert widget.file_a == img_small_path
+    assert widget.file_b == img_large_path
+    assert "[Suggested Deletion" in widget.box_a.title()
+    assert "[Suggested Deletion" not in widget.box_b.title()
 
-    # Small A, Large B -> A should be candidate for deletion
+    # Small A, Large B -> Small A is already Image A, so no swap needed
     widget.set_pair(img_small_path, img_large_path, 95.0)
+    assert widget.file_a == img_small_path
+    assert widget.file_b == img_large_path
     assert "[Suggested Deletion" in widget.box_a.title()
     assert "[Suggested Deletion" not in widget.box_b.title()
 
@@ -38,6 +43,22 @@ def test_comparison_widget_candidate_highlighting(qapp, tmp_path):
     widget.clear()
     assert widget.file_a == ""
     assert widget.file_b == ""
+
+def test_cache_manager_prefetch(qapp, tmp_path):
+    f1 = os.path.join(tmp_path, "c1.jpg")
+    f2 = os.path.join(tmp_path, "c2.jpg")
+    Image.new("RGB", (200, 200), color=(50, 50, 50)).save(f1)
+    Image.new("RGB", (200, 200), color=(50, 50, 50)).save(f2)
+
+    cache = ImageCacheManager()
+    pairs = [{"file_a": f1, "file_b": f2, "similarity": 99.0}]
+
+    cache.prefetch_upcoming_pairs(pairs, 0, window_size=5)
+    
+    # Retrieve cached item
+    qimg, meta = cache.get_cached_item(f1)
+    assert meta is not None
+    assert meta["filename"] == "c1.jpg"
 
 def test_auto_confirm_deletion_checkbox(qapp):
     window = MainWindow()
