@@ -80,6 +80,12 @@ def test_cache_manager_prefetch(qapp, tmp_path):
     assert meta is not None
     assert meta["filename"] == "c1.jpg"
 
+def test_multithread_checkbox(qapp):
+    window = MainWindow()
+    assert hasattr(window, "chk_multithread")
+    assert window.chk_multithread.text() == "Multi-Thread Scan"
+    assert window.chk_multithread.isChecked() is True
+
 def test_auto_confirm_deletion_checkbox(qapp):
     window = MainWindow()
     assert hasattr(window, "chk_auto_confirm")

@@ -2,9 +2,8 @@
 Image Directory Scanner & Background Worker Thread
 
 Author: Cristiano Casadei
-Description: Provides recursive directory image discovery, multi-core parallel batch hashing,
-             vectorized multi-core pairwise similarity evaluation, and PySide6 QThread
-             asynchronous progress updates.
+Description: Provides recursive directory image discovery, multi-core or single-thread batch hashing,
+             vectorized pairwise similarity evaluation, and PySide6 QThread asynchronous progress updates.
 """
 
 import os
@@ -12,17 +11,34 @@ import concurrent.futures
 import numpy as np
 from typing import List, Dict, Any, Callable, Optional
 from PySide6.QtCore import QThread, Signal
-from core.hasher import compute_image_hash, hash_to_bitarray, calculate_similarity
-from core.file_manager import SUPPORTED_EXTENSIONS, SUPPORTED_EXTENSIONS_TUPLE
+from core.hasher import compute_image_hash, hash_to_bitarray
+from core.file_manager import SUPPORTED_EXTENSIONS_TUPLE
 
 
-def collect_image_files(directory: str, recursive: bool = True) -> List[str]:
+def get_optimal_worker_count(multithread: bool = True, min_workers: int = 1, max_workers: int = 32) -> int:
     """
-    Scans a directory path using fast multi-threaded os.scandir and collects
-    all image file paths matching supported extensions without stat overhead.
+    Calculates the worker thread count based on CPU core count and multithreading configuration.
+    If multithread is False, returns a fixed 1 worker.
+
+    :param multithread: Whether multi-threading is enabled.
+    :param min_workers: Minimum worker count when multithread is enabled.
+    :param max_workers: Maximum worker count cap when multithread is enabled.
+    :return: Number of worker threads to spawn.
+    """
+    if not multithread:
+        return 1
+    cpu_cores = os.cpu_count() or 4
+    return max(min_workers, min(max_workers, cpu_cores))
+
+
+def collect_image_files(directory: str, recursive: bool = True, multithread: bool = True) -> List[str]:
+    """
+    Scans a directory path and collects all image file paths matching supported extensions.
+    Uses multi-threaded os.scandir if multithread=True, otherwise uses single-threaded traversal.
 
     :param directory: Local or remote folder path.
     :param recursive: If True, recursively scans subdirectories.
+    :param multithread: If True, uses parallel multi-threaded directory traversal.
     :return: List of full image file paths.
     """
     if not os.path.exists(directory):
@@ -42,8 +58,31 @@ def collect_image_files(directory: str, recursive: bool = True) -> List[str]:
             pass
         return image_paths
 
+    max_workers = get_optimal_worker_count(multithread, min_workers=1, max_workers=16)
+
+    # Single-threaded directory traversal
+    if max_workers == 1:
+        image_paths = []
+        stack = [directory]
+        while stack:
+            current_dir = stack.pop()
+            try:
+                with os.scandir(current_dir) as entries:
+                    for entry in entries:
+                        try:
+                            if entry.is_file(follow_symlinks=False):
+                                if entry.name.lower().endswith(SUPPORTED_EXTENSIONS_TUPLE):
+                                    image_paths.append(entry.path)
+                            elif entry.is_dir(follow_symlinks=False):
+                                stack.append(entry.path)
+                        except Exception:
+                            pass
+            except Exception:
+                pass
+        return image_paths
+
+    # Multi-threaded directory traversal
     image_paths = []
-    max_workers = min(16, os.cpu_count() or 4)
 
     def scan_single_dir(dir_path: str):
         found_files = []
@@ -83,62 +122,77 @@ def scan_directory_for_pairs(
     directory: str, 
     threshold_pct: float = 90.0, 
     recursive: bool = True,
+    multithread: bool = True,
     progress_callback: Optional[Callable[[int, int, str], None]] = None,
     is_cancelled: Optional[Callable[[], bool]] = None
 ) -> List[Dict[str, Any]]:
     """
-    Scans directory images using multi-core parallel processing for both
-    image hashing and vectorized pairwise similarity comparisons.
+    Scans directory images using multi-core parallel or single-threaded processing
+    for both image hashing and vectorized pairwise similarity comparisons.
 
     :param directory: Target folder path.
     :param threshold_pct: Minimum similarity percentage threshold (0-100%).
     :param recursive: Include subdirectories if True.
+    :param multithread: If True, utilizes multi-threaded parallel execution across CPU cores.
+                        If False, uses a single worker thread (1 core).
     :param progress_callback: Optional callback fn(current, total, filename) for progress tracking.
     :param is_cancelled: Optional callback fn() -> bool to check for scan cancellation request.
     :return: List of pair dictionaries sorted by similarity descending:
              [{"file_a": str, "file_b": str, "similarity": float}]
     """
-    file_paths = collect_image_files(directory, recursive)
+    file_paths = collect_image_files(directory, recursive, multithread)
     total_files = len(file_paths)
     if total_files < 2:
         return []
 
-    # Detect number of CPU cores available on system
-    max_workers = os.cpu_count() or 4
+    workers = get_optimal_worker_count(multithread, min_workers=1, max_workers=32)
 
-    # Step 1: Multi-threaded parallel image hashing across all available CPU cores
+    # Step 1: Image hashing (single-threaded or multi-threaded)
     computed_hashes = []
-    processed_count = 0
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
-        future_to_path = {
-            executor.submit(compute_image_hash, path): path 
-            for path in file_paths
-        }
-
-        for future in concurrent.futures.as_completed(future_to_path):
+    if workers == 1:
+        for idx, path in enumerate(file_paths):
             if is_cancelled and is_cancelled():
-                executor.shutdown(wait=False, cancel_futures=True)
                 return []
-
-            path = future_to_path[future]
-            processed_count += 1
-
             try:
-                h = future.result()
+                h = compute_image_hash(path)
                 if h is not None:
                     computed_hashes.append((path, h))
             except Exception:
                 pass
-
             if progress_callback:
-                progress_callback(processed_count, total_files, os.path.basename(path))
+                progress_callback(idx + 1, total_files, os.path.basename(path))
+    else:
+        processed_count = 0
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+            future_to_path = {
+                executor.submit(compute_image_hash, path): path 
+                for path in file_paths
+            }
+
+            for future in concurrent.futures.as_completed(future_to_path):
+                if is_cancelled and is_cancelled():
+                    executor.shutdown(wait=False, cancel_futures=True)
+                    return []
+
+                path = future_to_path[future]
+                processed_count += 1
+
+                try:
+                    h = future.result()
+                    if h is not None:
+                        computed_hashes.append((path, h))
+                except Exception:
+                    pass
+
+                if progress_callback:
+                    progress_callback(processed_count, total_files, os.path.basename(path))
 
     num_computed = len(computed_hashes)
     if num_computed < 2:
         return []
 
-    # Step 2: Multi-core vectorized pairwise similarity matching
+    # Step 2: Vectorized pairwise similarity matching
     paths_list = [p for p, _ in computed_hashes]
     hash_matrix = np.array([hash_to_bitarray(h) for _, h in computed_hashes], dtype=bool)
 
@@ -170,27 +224,30 @@ def scan_directory_for_pairs(
 
     matched_pairs = []
 
-    # Partition outer loop range [0, num_computed - 1) into CPU worker chunks
-    chunk_size = max(1, (num_computed - 1) // max_workers)
-    chunk_ranges = [
-        (s, min(num_computed - 1, s + chunk_size))
-        for s in range(0, num_computed - 1, chunk_size)
-    ]
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
-        futures = [
-            executor.submit(compare_chunk, start_idx, end_idx) 
-            for start_idx, end_idx in chunk_ranges
+    if workers == 1:
+        matched_pairs = compare_chunk(0, num_computed - 1)
+    else:
+        # Partition outer loop range [0, num_computed - 1) into CPU worker chunks
+        chunk_size = max(1, (num_computed - 1) // workers)
+        chunk_ranges = [
+            (s, min(num_computed - 1, s + chunk_size))
+            for s in range(0, num_computed - 1, chunk_size)
         ]
 
-        for future in concurrent.futures.as_completed(futures):
-            if is_cancelled and is_cancelled():
-                executor.shutdown(wait=False, cancel_futures=True)
-                return []
-            try:
-                matched_pairs.extend(future.result())
-            except Exception:
-                pass
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+            futures = [
+                executor.submit(compare_chunk, start_idx, end_idx) 
+                for start_idx, end_idx in chunk_ranges
+            ]
+
+            for future in concurrent.futures.as_completed(futures):
+                if is_cancelled and is_cancelled():
+                    executor.shutdown(wait=False, cancel_futures=True)
+                    return []
+                try:
+                    matched_pairs.extend(future.result())
+                except Exception:
+                    pass
 
     # Sort matched pairs by similarity percentage descending
     matched_pairs.sort(key=lambda x: x["similarity"], reverse=True)
@@ -208,11 +265,19 @@ class ImageScannerThread(QThread):
     scan_finished = Signal(list)              # (matched_pairs_list)
     scan_error = Signal(str)                  # (error_message)
 
-    def __init__(self, directory: str, threshold_pct: float = 90.0, recursive: bool = True, parent=None):
+    def __init__(
+        self, 
+        directory: str, 
+        threshold_pct: float = 90.0, 
+        recursive: bool = True, 
+        multithread: bool = True,
+        parent=None
+    ):
         super().__init__(parent)
         self.directory = directory
         self.threshold_pct = threshold_pct
         self.recursive = recursive
+        self.multithread = multithread
         self._cancel_requested = False
 
     def cancel(self):
@@ -226,6 +291,7 @@ class ImageScannerThread(QThread):
                 directory=self.directory,
                 threshold_pct=self.threshold_pct,
                 recursive=self.recursive,
+                multithread=self.multithread,
                 progress_callback=lambda cur, tot, fn: self.progress_updated.emit(cur, tot, fn),
                 is_cancelled=lambda: self._cancel_requested
             )

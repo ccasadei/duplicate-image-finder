@@ -14,7 +14,7 @@ Developed by **Cristiano Casadei**.
 
 - **Dimension & Scale Invariant Matching**: Identifies duplicate images regardless of resolution differences (e.g. a 4K original vs an 800x600 scaled version).
 - **Perceptual Hashing Engine**: Combines `pHash` (perceptual hash) and `dHash` (difference hash) via Pillow and ImageHash to calculate similarity percentage scores (0% to 100%).
-- **Multi-Core Parallel Execution**: Utilizes all available CPU cores (`os.cpu_count()`) for both image hashing and vectorized SIMD Hamming distance matrix calculations, processing thousands of image pairs in seconds.
+- **Configurable Multi-Thread / Single-Thread Scanning**: Toolbar checkbox `Multi-Thread Scan` (enabled by default) dynamically scales worker threads based on available CPU cores (with min/max bounds). When unchecked, runs predictably on a single dedicated worker thread.
 - **Asynchronous Non-Blocking Scanning**: Background multi-threaded processing (`QThread`) ensures 100% GUI responsiveness during scanning.
 - **Live Progress Indicator & Notifications**: Displays real-time progress bar, file counters, percentage, current file being processed, and alerts if no duplicates are found.
 - **Background Image Prefetch Cache**: Asynchronously preloads the upcoming 5 image pairs in memory via a background thread pool, eliminating network/disk latency when navigating between pairs.
@@ -73,8 +73,9 @@ uv run duplicate-image-finder
 1. Click **📁 Browse...** or paste a directory path (local folder or remote network share).
 2. Set your desired **Similarity Threshold** percentage (default: `90%`).
 3. Toggle **Include Subfolders** if you want recursive scanning.
-4. Optionally check **Auto-Confirm Deletion** to bypass confirmation dialogs.
-5. Click **🔍 Start Scan**.
+4. Toggle **Multi-Thread Scan** (checked by default for multi-core acceleration or unchecked for single-thread execution).
+5. Optionally check **Auto-Confirm Deletion** to bypass confirmation dialogs.
+6. Click **🔍 Start Scan**.
 6. Once complete, select any matched pair from the left panel list. Lower quality candidates are automatically highlighted in red.
 7. Click **🗑️ Delete Image A**, **🗑️ Delete Image B**, or **⏩ Skip / Keep Both** to advance automatically to the next pair.
 8. Alternatively, click **⚡ Auto-Deduplicate All** to automatically trash all lower-quality images (Image A) across all found duplicate pairs at once with live progress.

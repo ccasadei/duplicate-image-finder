@@ -75,6 +75,10 @@ class MainWindow(QMainWindow):
         self.chk_recursive = QCheckBox("Include Subfolders")
         self.chk_recursive.setChecked(True)
 
+        self.chk_multithread = QCheckBox("Multi-Thread Scan")
+        self.chk_multithread.setChecked(True)
+        self.chk_multithread.setToolTip("Enable multi-core parallel processing. If unchecked, scans using a single thread.")
+
         self.chk_auto_confirm = QCheckBox("Auto-Confirm Deletion")
         self.chk_auto_confirm.setToolTip("Automatically confirm file deletion without showing confirmation dialogs")
 
@@ -94,6 +98,7 @@ class MainWindow(QMainWindow):
         toolbar_layout.addWidget(lbl_threshold)
         toolbar_layout.addWidget(self.spin_threshold)
         toolbar_layout.addWidget(self.chk_recursive)
+        toolbar_layout.addWidget(self.chk_multithread)
         toolbar_layout.addWidget(self.chk_auto_confirm)
         toolbar_layout.addWidget(self.btn_scan)
         toolbar_layout.addWidget(self.btn_auto_dedup)
@@ -176,7 +181,8 @@ class MainWindow(QMainWindow):
         self.scanner_thread = ImageScannerThread(
             directory=directory,
             threshold_pct=float(self.spin_threshold.value()),
-            recursive=self.chk_recursive.isChecked()
+            recursive=self.chk_recursive.isChecked(),
+            multithread=self.chk_multithread.isChecked()
         )
         self.scanner_thread.progress_updated.connect(self._on_scan_progress)
         self.scanner_thread.scan_finished.connect(self._on_scan_finished)

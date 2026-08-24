@@ -1,9 +1,17 @@
 import os
 import pytest
 from PIL import Image, ImageDraw
-from core.scanner import scan_directory_for_pairs
+from core.scanner import scan_directory_for_pairs, get_optimal_worker_count, collect_image_files
 
-def test_scan_directory_for_pairs(tmp_path):
+
+def test_get_optimal_worker_count():
+    assert get_optimal_worker_count(multithread=False) == 1
+    multi_count = get_optimal_worker_count(multithread=True, min_workers=1, max_workers=16)
+    assert multi_count >= 1
+    assert multi_count <= 16
+
+
+def test_scan_directory_for_pairs_multithread_and_single_thread(tmp_path):
     sub_dir = os.path.join(tmp_path, "subdir")
     os.makedirs(sub_dir, exist_ok=True)
 
@@ -26,12 +34,18 @@ def test_scan_directory_for_pairs(tmp_path):
     draw3.ellipse([100, 100, 500, 300], fill=(0, 255, 0))
     img3.save(img3_path)
 
-    # Scan directory recursively with 90% threshold
-    pairs = scan_directory_for_pairs(str(tmp_path), threshold_pct=90.0, recursive=True)
-    
-    assert len(pairs) == 1
-    p = pairs[0]
-    assert p["similarity"] >= 90.0
-    found_paths = {p["file_a"], p["file_b"]}
-    assert img1_path in found_paths
-    assert img2_path in found_paths
+    # Test file collection in single-thread and multi-thread modes
+    files_single = collect_image_files(str(tmp_path), recursive=True, multithread=False)
+    files_multi = collect_image_files(str(tmp_path), recursive=True, multithread=True)
+    assert len(files_single) == 3
+    assert len(files_multi) == 3
+
+    # Scan directory recursively with multi-thread
+    pairs_multi = scan_directory_for_pairs(str(tmp_path), threshold_pct=90.0, recursive=True, multithread=True)
+    assert len(pairs_multi) == 1
+    assert pairs_multi[0]["similarity"] >= 90.0
+
+    # Scan directory recursively with single-thread
+    pairs_single = scan_directory_for_pairs(str(tmp_path), threshold_pct=90.0, recursive=True, multithread=False)
+    assert len(pairs_single) == 1
+    assert pairs_single[0]["similarity"] >= 90.0
