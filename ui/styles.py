@@ -80,6 +80,23 @@ QPushButton#btn_skip:hover {
     background-color: #3a7bc0;
 }
 
+QPushButton#btn_auto_dedup {
+    background-color: #7b2cbf;
+    border: 1px solid #9d4edd;
+    color: #ffffff;
+    font-weight: bold;
+}
+
+QPushButton#btn_auto_dedup:hover {
+    background-color: #9d4edd;
+}
+
+QPushButton#btn_auto_dedup:disabled {
+    background-color: #2a2a35;
+    border: 1px solid #3a3a46;
+    color: #666677;
+}
+
 QProgressBar {
     border: 1px solid #3a3a46;
     border-radius: 6px;

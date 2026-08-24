@@ -60,7 +60,7 @@ class ImageCacheManager(QObject):
                 pass
         return qimg, meta
 
-    def prefetch_upcoming_pairs(self, pairs_data: List[dict], current_index: int, window_size: int = 5):
+    def prefetch_upcoming_pairs(self, pairs_data: List[dict], current_index: int, window_size: int = 20):
         """
         Submits background prefetch tasks for the next `window_size` pairs
         starting at `current_index`.

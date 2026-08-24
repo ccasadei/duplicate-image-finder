@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QApplication
 from ui.main_window import MainWindow
 from ui.comparison_widget import SideBySideComparisonWidget
 from core.cache_manager import ImageCacheManager
+from core.file_manager import normalize_pair_order
 
 @pytest.fixture(scope="module")
 def qapp():
@@ -12,6 +13,25 @@ def qapp():
     if app is None:
         app = QApplication([])
     return app
+
+def test_normalize_pair_order(tmp_path):
+    img_large_path = os.path.join(tmp_path, "norm_large.jpg")
+    img_small_path = os.path.join(tmp_path, "norm_small.jpg")
+
+    Image.new("RGB", (1000, 800), color=(100, 100, 100)).save(img_large_path)
+    Image.new("RGB", (300, 200), color=(100, 100, 100)).save(img_small_path)
+
+    # Large A, Small B -> Unfavorable should be small
+    unfav, fav, _, _, is_lower = normalize_pair_order(img_large_path, img_small_path)
+    assert unfav == img_small_path
+    assert fav == img_large_path
+    assert is_lower is True
+
+    # Small A, Large B -> Unfavorable is still small (stays A)
+    unfav, fav, _, _, is_lower = normalize_pair_order(img_small_path, img_large_path)
+    assert unfav == img_small_path
+    assert fav == img_large_path
+    assert is_lower is True
 
 def test_comparison_widget_candidate_always_on_left(qapp, tmp_path):
     img_large_path = os.path.join(tmp_path, "large.jpg")
@@ -95,3 +115,54 @@ def test_auto_confirm_deletion_advances_to_next_pair(qapp, tmp_path):
     assert window.current_pair_index == 0
     assert window.comparison_widget.file_a == f2
     assert window.comparison_widget.file_b == f3
+
+def test_auto_deduplicate_all_workflow(qapp, tmp_path):
+    # Create 2 pairs: pair1 has small_1 & large_1, pair2 has small_2 & large_2
+    p1_small = os.path.join(tmp_path, "p1_small.jpg")
+    p1_large = os.path.join(tmp_path, "p1_large.jpg")
+    p2_small = os.path.join(tmp_path, "p2_small.jpg")
+    p2_large = os.path.join(tmp_path, "p2_large.jpg")
+
+    Image.new("RGB", (200, 200), color=(10, 10, 10)).save(p1_small)
+    Image.new("RGB", (800, 800), color=(10, 10, 10)).save(p1_large)
+    Image.new("RGB", (150, 150), color=(20, 20, 20)).save(p2_small)
+    Image.new("RGB", (900, 900), color=(20, 20, 20)).save(p2_large)
+
+    window = MainWindow()
+    # Initially button should be disabled
+    assert window.btn_auto_dedup.isEnabled() is False
+
+    window.chk_auto_confirm.setChecked(True)
+
+    # Pass pairs in mixed order
+    pairs = [
+        {"file_a": p1_large, "file_b": p1_small, "similarity": 99.0},
+        {"file_a": p2_small, "file_b": p2_large, "similarity": 98.0},
+    ]
+
+    window._on_scan_finished(pairs)
+    # Button should now be enabled
+    assert window.btn_auto_dedup.isEnabled() is True
+    assert len(window.pairs_data) == 2
+
+    # In normalized pairs, file_a should be the small (unfavorable) one
+    assert window.pairs_data[0]["file_a"] == p1_small
+    assert window.pairs_data[0]["file_b"] == p1_large
+    assert window.pairs_data[1]["file_a"] == p2_small
+    assert window.pairs_data[1]["file_b"] == p2_large
+
+    # Run auto-deduplication
+    window._on_auto_deduplicate()
+
+    # Both small files should be deleted (or moved to trash), large files preserved
+    assert not os.path.exists(p1_small)
+    assert not os.path.exists(p2_small)
+    assert os.path.exists(p1_large)
+    assert os.path.exists(p2_large)
+
+    # Pairs data should now be empty and button disabled
+    assert len(window.pairs_data) == 0
+    assert window.list_pairs.count() == 0
+    assert window.btn_auto_dedup.isEnabled() is False
+    assert window.progress_bar.value() == 100
+    assert "Deduplication complete" in window.lbl_status.text()

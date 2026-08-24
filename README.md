@@ -19,6 +19,7 @@ Developed by **Cristiano Casadei**.
 - **Live Progress Indicator & Notifications**: Displays real-time progress bar, file counters, percentage, current file being processed, and alerts if no duplicates are found.
 - **Background Image Prefetch Cache**: Asynchronously preloads the upcoming 5 image pairs in memory via a background thread pool, eliminating network/disk latency when navigating between pairs.
 - **Left-Side Candidate Normalization**: Automatically swaps image pairs so that lower-resolution or smaller file size candidates (`⚠️ Suggested Deletion - Lower Quality`) are **ALWAYS placed on the Left (Image A)** with a red background, eliminating the need to move the mouse cursor.
+- **One-Click Batch Auto-Deduplication**: Toolbar button `⚡ Auto-Deduplicate All` enabled upon scan completion to automatically remove the lower-quality/unfavorable version (Image A) across all detected pairs in batch mode with a real-time progress bar.
 - **Side-by-Side Equal Scale Comparison**: Displays matched image pairs side-by-side scaled to identical visual bounding boxes while maintaining aspect ratio for easy detail comparison.
 - **Auto-Confirm Deletion Mode**: Optional toolbar checkbox to bypass confirmation prompts for rapid batch review and seamless automatic progression to the next pair.
 - **Detailed Image Metadata**: Displays dimensions (`Width x Height px`), file size (`KB`/`MB`), modification date, full file path, and exact similarity percentage.
@@ -76,6 +77,7 @@ uv run duplicate-image-finder
 5. Click **🔍 Start Scan**.
 6. Once complete, select any matched pair from the left panel list. Lower quality candidates are automatically highlighted in red.
 7. Click **🗑️ Delete Image A**, **🗑️ Delete Image B**, or **⏩ Skip / Keep Both** to advance automatically to the next pair.
+8. Alternatively, click **⚡ Auto-Deduplicate All** to automatically trash all lower-quality images (Image A) across all found duplicate pairs at once with live progress.
 
 ---
 

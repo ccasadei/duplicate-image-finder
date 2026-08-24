@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QPixmap, QImageReader, QImage
 from PySide6.QtCore import Qt, Signal
-from core.file_manager import get_image_metadata
+from core.file_manager import get_image_metadata, normalize_pair_order
 
 
 class AspectImageLabel(QLabel):
@@ -213,25 +213,15 @@ class SideBySideComparisonWidget(QWidget):
         Populates side-by-side view with image pair data, metadata, and automatically
         normalizes the lower quality/resolution candidate to Image A (Left side) with red background.
         """
-        meta_info_a = meta_a or get_image_metadata(file_a)
-        meta_info_b = meta_b or get_image_metadata(file_b)
+        unfav_file, fav_file, meta_info_a, meta_info_b, is_lower = normalize_pair_order(
+            file_a, file_b, meta_a, meta_b
+        )
 
-        # Determine if Image B is lower quality than Image A (resolution first, then file size)
-        pixels_a = meta_info_a["width"] * meta_info_a["height"]
-        pixels_b = meta_info_b["width"] * meta_info_b["height"]
-        size_a = meta_info_a["size_bytes"]
-        size_b = meta_info_b["size_bytes"]
-
-        is_b_lower = (pixels_b < pixels_a) or (pixels_a == pixels_b and size_b < size_a)
-        is_a_lower = (pixels_a < pixels_b) or (pixels_a == pixels_b and size_a < size_b)
-
-        # Always swap so that lower quality image is file_a (Left / Image A)
-        if is_b_lower:
-            file_a, file_b = file_b, file_a
-            meta_info_a, meta_info_b = meta_info_b, meta_info_a
+        # If file_b was lower quality and swapped to file_a, swap preloaded images as well
+        if unfav_file != file_a:
             preloaded_a, preloaded_b = preloaded_b, preloaded_a
-            is_a_lower = True
 
+        file_a, file_b = unfav_file, fav_file
         self.file_a = file_a
         self.file_b = file_b
 
@@ -241,7 +231,7 @@ class SideBySideComparisonWidget(QWidget):
         self.img_label_b.setImagePath(file_b, preloaded_b)
 
         # If Image A is lower quality, highlight left panel with red background
-        if is_a_lower:
+        if is_lower:
             self.box_a.setStyleSheet(self.CANDIDATE_BOX_STYLE)
             self.box_b.setStyleSheet(self.NORMAL_BOX_STYLE)
             self.box_a.setTitle("Image A ⚠️ [Suggested Deletion - Lower Quality]")

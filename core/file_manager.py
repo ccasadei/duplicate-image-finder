@@ -7,7 +7,7 @@ Description: Provides image file metadata extraction and safe trash/permanent fi
 
 import os
 import datetime
-from typing import Dict, Any, Tuple
+from typing import Dict, Any, Tuple, Optional
 from PIL import Image
 import send2trash
 
@@ -95,3 +95,40 @@ def delete_file(file_path: str, use_trash: bool = True) -> Tuple[bool, str]:
             return True, "Permanently deleted (trash fallback)"
         except Exception as ex:
             return False, f"Deletion error: {str(ex)}"
+
+
+def normalize_pair_order(
+    file_a: str, 
+    file_b: str, 
+    meta_a: Optional[Dict[str, Any]] = None, 
+    meta_b: Optional[Dict[str, Any]] = None
+) -> Tuple[str, str, Dict[str, Any], Dict[str, Any], bool]:
+    """
+    Compares two image files and returns them ordered such that the unfavorable
+    (lower resolution, smaller file size, or in case of tie, file_a) is ALWAYS the first element (file_a).
+
+    :param file_a: First image file path.
+    :param file_b: Second image file path.
+    :param meta_a: Optional pre-fetched metadata dictionary for file_a.
+    :param meta_b: Optional pre-fetched metadata dictionary for file_b.
+    :return: Tuple of (unfavorable_file, favorable_file, meta_unfavorable, meta_favorable, is_strictly_lower)
+    """
+    meta_info_a = meta_a or get_image_metadata(file_a)
+    meta_info_b = meta_b or get_image_metadata(file_b)
+
+    pixels_a = meta_info_a["width"] * meta_info_a["height"]
+    pixels_b = meta_info_b["width"] * meta_info_b["height"]
+    size_a = meta_info_a["size_bytes"]
+    size_b = meta_info_b["size_bytes"]
+
+    is_b_lower = (pixels_b < pixels_a) or (pixels_a == pixels_b and size_b < size_a)
+    is_a_lower = (pixels_a < pixels_b) or (pixels_a == pixels_b and size_a < size_b)
+
+    if is_b_lower:
+        return file_b, file_a, meta_info_b, meta_info_a, True
+    elif is_a_lower:
+        return file_a, file_b, meta_info_a, meta_info_b, True
+    else:
+        # Tied in resolution and size -> file_a is designated unfavorable by default
+        return file_a, file_b, meta_info_a, meta_info_b, False
+
