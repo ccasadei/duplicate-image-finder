@@ -6,7 +6,7 @@ Image matching is **content-based** (using perceptual hashing) and completely **
 
 Managed using **[`uv`](https://github.com/astral-sh/uv)** for fast dependency resolution and virtual environment management.
 
-Developed by **Cristiano Casadei**.
+Developed by **Cristiano Casadei**. If you find it useful, you can [support it via PayPal](#-support-the-project).
 
 ---
 
@@ -122,6 +122,19 @@ duplicate-image-finder/
 ├── .gitignore                  # Git ignore rules
 └── README.md                   # Project documentation
 ```
+
+---
+
+## ☕ Support the Project
+
+Duplicate Image Finder is free and developed in my spare time. If you find it useful, you can buy me something via PayPal:
+
+- [☕ A coffee — €3](https://paypal.me/ccasadei74/3EUR)
+- [🍺 A beer — €5](https://paypal.me/ccasadei74/5EUR)
+- [🍕 A pizza — €10](https://paypal.me/ccasadei74/10EUR)
+- [💚 Any amount](https://paypal.me/ccasadei74)
+
+The amounts are only suggestions: you can always change them before confirming. Thank you!
 
 ---
 
